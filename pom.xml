@@ -17,8 +17,8 @@
     <url>https://github.com/ligoj/plugin-id-ldap</url>
 
     <properties>
-        <spring-ldap.version>4.1.1</spring-ldap.version>
-        <unboundid.version>7.0.5</unboundid.version>
+        <spring-ldap.version>4.2.1</spring-ldap.version>
+        <unboundid.version>7.0.7</unboundid.version>
     </properties>
     <scm>
         <connection>scm:git:https://github.com/ligoj/plugin-id-ldap</connection>
