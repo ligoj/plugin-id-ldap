@@ -27,8 +27,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.domain.Sort.Direction;
 import org.springframework.ldap.OperationNotSupportedException;
-import org.springframework.ldap.control.PagedResultsCookie;
-import org.springframework.ldap.control.PagedResultsDirContextProcessor;
+import org.springframework.ldap.control.PagedResultsControlExchangeDirContextProcessor;
 import org.springframework.ldap.core.*;
 import org.springframework.ldap.core.support.AbstractContextMapper;
 import org.springframework.ldap.core.support.SingleContextSource;
@@ -268,17 +267,18 @@ public class UserLdapRepository extends AbstractManagedLdapRepository<UserOrg> i
 				operations.setIgnorePartialResultException(true);
 				// A size limit reached means missing entries: a failed read, never a shorter list
 				operations.setIgnoreSizeLimitExceededException(false);
-				final var processor = new PagedResultsDirContextProcessor(pageSize);
+				final var processor = new PagedResultsControlExchangeDirContextProcessor(pageSize);
 				final var result = new ArrayList<T>();
-				PagedResultsCookie previous = null;
+				var previous = processor.getExchange();
 				do {
 					result.addAll(operations.search(baseDn, filter, controls, mapper, processor));
-					final var cookie = processor.getCookie();
-					if (cookie == previous) {
+					// A paging response control replaces the exchange
+					final var exchange = processor.getExchange();
+					if (exchange == previous) {
 						// No paging response control: the server answered without paging, never ask the same page again
 						break;
 					}
-					previous = cookie;
+					previous = exchange;
 				} while (processor.hasMore());
 				return result;
 			} finally {

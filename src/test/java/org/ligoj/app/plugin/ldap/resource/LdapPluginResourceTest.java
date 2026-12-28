@@ -452,6 +452,7 @@ class LdapPluginResourceTest extends AbstractLdapPluginResourceTest {
 	}
 
 	@Test
+	@SuppressWarnings("deprecation")
 	void toCustomAttributesFallsBackToDeprecatedParameter() {
 		// Only the deprecated LDAP parameter set: still honored
 		Assertions.assertArrayEquals(new String[] { "legacyAttr" }, resource.toCustomAttributes("service:id:ldap:any",

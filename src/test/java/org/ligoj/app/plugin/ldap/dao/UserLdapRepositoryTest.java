@@ -23,11 +23,17 @@ import org.springframework.ldap.core.support.AbstractContextMapper;
 
 import javax.naming.AuthenticationException;
 import javax.naming.Name;
+import javax.naming.NamingEnumeration;
 import javax.naming.NamingException;
 import javax.naming.directory.InvalidAttributeValueException;
 import javax.naming.directory.ModificationItem;
 import javax.naming.directory.SearchControls;
+import javax.naming.directory.SearchResult;
+import javax.naming.ldap.Control;
 import javax.naming.ldap.LdapContext;
+import javax.naming.ldap.PagedResultsControl;
+import javax.naming.ldap.PagedResultsResponseControl;
+import java.io.IOException;
 import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
@@ -604,13 +610,42 @@ class UserLdapRepositoryTest {
 		final var context = mock(javax.naming.ldap.LdapContext.class);
 		when(template.getContextSource()).thenReturn(contextSource);
 		when(contextSource.getReadOnlyContext()).thenReturn(context);
-		when(context.search(any(javax.naming.Name.class), anyString(), any(SearchControls.class)))
-				.thenReturn(mock(javax.naming.NamingEnumeration.class));
-		when(context.search(anyString(), anyString(), any(SearchControls.class))).thenReturn(mock(javax.naming.NamingEnumeration.class));
+		final NamingEnumeration<SearchResult> none = mock();
+		when(context.search(any(Name.class), anyString(), any(SearchControls.class))).thenReturn(none);
+		when(context.search(anyString(), anyString(), any(SearchControls.class))).thenReturn(none);
 		repository.setTemplate(template);
 		final var users = Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10),
 				() -> repository.findAllNoCache(Collections.emptyMap()));
 		Assertions.assertTrue(users.isEmpty());
+	}
+
+	/**
+	 * A server or a proxy dropping the paging response control after the first page: the next page is asked once, never
+	 * again.
+	 */
+	@Test
+	void findAllNoCachePagingResponseDropped() throws NamingException, IOException {
+		final var repository = new UserLdapRepository();
+		repository.setBaseDn("ou=people,dc=sample,dc=com");
+		final var template = mock(LdapTemplate.class);
+		final var contextSource = mock(org.springframework.ldap.core.ContextSource.class);
+		final var context = mock(LdapContext.class);
+		when(template.getContextSource()).thenReturn(contextSource);
+		when(contextSource.getReadOnlyContext()).thenReturn(context);
+		final NamingEnumeration<SearchResult> none = mock();
+		when(context.search(any(Name.class), anyString(), any(SearchControls.class))).thenReturn(none);
+		when(context.search(anyString(), anyString(), any(SearchControls.class))).thenReturn(none);
+		// The first page announces a next one with the cookie "abc", then the control is gone
+		final var next = new PagedResultsResponseControl(PagedResultsControl.OID, false,
+				new byte[] { 0x30, 0x08, 0x02, 0x01, 0x00, 0x04, 0x03, 'a', 'b', 'c' });
+		when(context.getResponseControls()).thenReturn(new Control[] { next }, new Control[0]);
+		repository.setTemplate(template);
+		final var users = Assertions.assertTimeoutPreemptively(java.time.Duration.ofSeconds(10),
+				() -> repository.findAllNoCache(Collections.emptyMap()));
+		Assertions.assertTrue(users.isEmpty());
+		// The users in two pages, the password presence in one
+		Assertions.assertEquals(3, mockingDetails(context).getInvocations().stream()
+				.filter(i -> "search".equals(i.getMethod().getName())).count());
 	}
 
 	/**
